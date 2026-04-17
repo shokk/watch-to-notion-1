@@ -30,12 +30,36 @@ Apple Watch (Just Press Record)
 
 ## Prerequisites
 
+### Hardware and OS
+
 - **Mac with Apple silicon** (M1 or later) — required for mlx-whisper
-- **Just Press Record** on Apple Watch or iPhone
 - **iCloud Drive** enabled on your Mac (recordings sync automatically)
-- **Homebrew** — [brew.sh](https://brew.sh)
-- **Python 3.10+**
-- **Notion account** with a Daily Notes database
+
+### Apps and accounts
+
+- **[Just Press Record](https://www.openplanetsoftware.com/just-press-record/)** on Apple Watch or iPhone
+- **Notion account** with two databases:
+  - A **Daily Notes** database whose Title property is a date in `YYYY-MM-DD` format
+  - A **fallback** database for standalone notes when no daily note exists for the current date (can be the same database)
+- **Notion integration token** — created at [notion.so/my-integrations](https://www.notion.so/my-integrations); the integration must be shared with both databases above
+
+### Software you'll install
+
+- **[Homebrew](https://brew.sh)** — package manager
+- **[fswatch](https://github.com/emcrisostomo/fswatch)** (via Homebrew) — file-event watcher that triggers transcription when a new recording arrives
+- **Python 3.10+** (Homebrew's `python` is recommended)
+- Three Python packages installed into a project venv:
+  - **[mlx-whisper](https://github.com/ml-explore/mlx-examples/tree/main/whisper)** — local Apple silicon transcription
+  - **[httpx](https://www.python-httpx.org)** — Notion API client
+  - **[python-dotenv](https://github.com/theskumar/python-dotenv)** — `.env` config loader
+
+### One-time download on first run
+
+- **Whisper model weights** (~3 GB) — `mlx-community/whisper-large-v3-turbo` is pulled from Hugging Face the first time `mlx-whisper` runs, then cached for all subsequent transcriptions
+
+### Already on macOS (nothing to install)
+
+- `bash`, `launchd`, `brctl` (iCloud control), and standard BSD tools (`ls -lO`, `sed`, `grep`) used by the watcher and transcribe scripts
 
 ## Installation
 
