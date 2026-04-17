@@ -120,7 +120,11 @@ Check `logs/jpr-transcribe.log` for output.
 
 ### Automatic via launchd
 
-1. Edit `com.watch-to-notion.plist` — replace every instance of `YOUR_USERNAME` with your macOS username.
+1. Replace every instance of `YOUR_USERNAME` in `com.watch-to-notion.plist` with your macOS username:
+
+```bash
+sed -i '' "s/YOUR_USERNAME/$(whoami)/g" com.watch-to-notion.plist
+```
 
 2. Copy the plist to your LaunchAgents folder:
 
