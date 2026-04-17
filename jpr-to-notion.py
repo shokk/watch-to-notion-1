@@ -9,13 +9,15 @@ Required: NOTION_TOKEN, DAILY_NOTES_DB, FALLBACK_DB
 Optional: HEADING (default: "On-the-Go Notes"), WHISPER_MODEL (default: "mlx-community/whisper-large-v3-turbo")
 """
 
+import fcntl
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Optional
+from typing import Iterator, Optional
 
 import httpx
 from dotenv import load_dotenv
@@ -31,6 +33,7 @@ FALLBACK_DB = os.environ["FALLBACK_DB"]
 HEADING = os.getenv("HEADING", "On-the-Go Notes")
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")
 NOTION_VERSION = "2022-06-28"
+LOCK_FILE = Path.home() / ".jpr-notion.lock"
 
 # ── Notion helpers ────────────────────────────────────────────────────────────
 
@@ -85,11 +88,12 @@ def get_page_blocks(page_id: str) -> list:
 
 
 def find_heading_block(blocks: list) -> Optional[str]:
-    """Return the block ID of the configured heading, or None."""
-    for block in blocks:
-        btype = block.get("type")
-        if btype == "heading_2":
-            texts = block["heading_2"].get("rich_text", [])
+    """Return the block ID of the configured heading (heading_3, fallback heading_2)."""
+    for btype in ("heading_3", "heading_2"):
+        for block in blocks:
+            if block.get("type") != btype:
+                continue
+            texts = block[btype].get("rich_text", [])
             plain = "".join(t.get("plain_text", "") for t in texts)
             if plain.strip() == HEADING:
                 return block["id"]
@@ -106,14 +110,30 @@ def make_paragraph(text: str) -> dict:
     }
 
 
-def make_heading_2(text: str) -> dict:
+def make_heading_3(text: str) -> dict:
     return {
         "object": "block",
-        "type": "heading_2",
-        "heading_2": {
+        "type": "heading_3",
+        "heading_3": {
             "rich_text": [{"type": "text", "text": {"content": text}}]
         },
     }
+
+
+@contextmanager
+def notion_lock() -> Iterator[None]:
+    """Serialize Notion read-modify-write across concurrent script invocations.
+
+    Two recordings can finish syncing within the same second; without this lock,
+    each process would query the daily note before the other appended its
+    heading, producing duplicate headings on the page.
+    """
+    with open(LOCK_FILE, "w") as f:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
 
 
 def append_blocks(parent_id: str, blocks: list):
@@ -221,22 +241,23 @@ def main():
 
     entry = f"{time_display}: {transcript}"
 
-    page_id = find_daily_note(date_str)
+    with notion_lock():
+        page_id = find_daily_note(date_str)
 
-    if page_id:
-        print(f"Found daily note: {page_id}")
-        blocks = get_page_blocks(page_id)
-        heading_id = find_heading_block(blocks)
+        if page_id:
+            print(f"Found daily note: {page_id}")
+            blocks = get_page_blocks(page_id)
+            heading_id = find_heading_block(blocks)
 
-        if heading_id:
-            print("Inserting under existing heading...")
-            insert_after_block(page_id, heading_id, entry)
+            if heading_id:
+                print("Inserting under existing heading...")
+                insert_after_block(page_id, heading_id, entry)
+            else:
+                print("Appending new heading...")
+                append_blocks(page_id, [make_heading_3(HEADING), make_paragraph(entry)])
         else:
-            print("Appending new heading...")
-            append_blocks(page_id, [make_heading_2(HEADING), make_paragraph(entry)])
-    else:
-        print(f"No daily note for {date_str}, creating fallback...")
-        create_fallback_note(date_str, time_display, transcript)
+            print(f"No daily note for {date_str}, creating fallback...")
+            create_fallback_note(date_str, time_display, transcript)
 
     print("Done.")
 
