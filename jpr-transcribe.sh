@@ -34,7 +34,11 @@ if ls -lO "$FILE" 2>/dev/null | grep -q dataless; then
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] iCloud download complete." >> "$LOG"
 fi
 
-/usr/bin/python3 "$SCRIPT_DIR/jpr-to-notion.py" "$FILE" >> "$LOG" 2>&1
+# Invoke the Python script directly (via its `#!/usr/bin/env python3` shebang)
+# so it picks up whichever python3 is first on PATH — the same one `pip install`
+# targeted. Routing through a hard-coded /usr/bin/python3 would use Apple's
+# system Python, which doesn't have httpx/python-dotenv installed.
+"$SCRIPT_DIR/jpr-to-notion.py" "$FILE" >> "$LOG" 2>&1
 
 STATUS=$?
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] Done (exit $STATUS): $FILE" >> "$LOG"

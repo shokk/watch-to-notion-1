@@ -47,12 +47,31 @@ cd watch-to-notion
 # Install fswatch (file system watcher)
 brew install fswatch
 
+# Install Python (if you don't already have a non-system Python)
+brew install python
+
 # Install Python dependencies
-pip install mlx-whisper httpx python-dotenv
+pip3 install mlx-whisper httpx python-dotenv
 
 # Create your config file
 cp .env.example .env
 ```
+
+> **Note on Python:** macOS ships a system Python at `/usr/bin/python3`, but
+> it's marked as externally managed (PEP 668), so `pip install` against it
+> will refuse to write packages. Installing Python via Homebrew (the command
+> above) gives you a `pip3` that works normally and a `python3` that the
+> launchd plist's default `PATH` will pick up first.
+>
+> If you prefer a virtual environment, create one (`python3 -m venv .venv`),
+> activate it, then `pip install ...`. You'll then need to point the launchd
+> plist at the venv's `python3` — see the troubleshooting section.
+>
+> Verify everything is reachable from the same `python3` the watcher will use:
+>
+> ```bash
+> python3 -c "import httpx, dotenv; print('OK')"
+> ```
 
 ## Configuration
 
@@ -153,6 +172,23 @@ Just Press Record recordings sync via iCloud Drive, which can take anywhere from
 ### Notion "object not found" error
 
 This usually means your integration doesn't have access to the database. Open the database in Notion, click `...` > Connections, and make sure your integration is listed.
+
+### `ModuleNotFoundError: No module named 'httpx'` (or `'dotenv'`)
+
+The `python3` your watcher is running isn't the same one you `pip install`-ed
+into. Two common cases:
+
+- **You used a virtual environment.** Edit `com.watch-to-notion.plist` so the
+  watcher invokes the venv's interpreter explicitly. Replace the script path
+  in `ProgramArguments` with a small wrapper, or change `jpr-transcribe.sh` to
+  call `/path/to/.venv/bin/python3 "$SCRIPT_DIR/jpr-to-notion.py" "$FILE"`.
+- **You used `pyenv`.** Add `~/.pyenv/shims` to the front of the `PATH` value
+  in the plist's `EnvironmentVariables` dict.
+
+To check which `python3` the script actually uses, run
+`head -1 jpr-to-notion.py` (its shebang is `#!/usr/bin/env python3`) and then
+`/usr/bin/env python3 -c "import sys; print(sys.executable)"` from within
+the launchd `PATH` — that's the interpreter that needs the deps.
 
 ### mlx-whisper model download
 
