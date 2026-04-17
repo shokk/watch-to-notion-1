@@ -88,7 +88,12 @@ def get_page_blocks(page_id: str) -> list:
 
 
 def find_heading_block(blocks: list) -> Optional[str]:
-    """Return the block ID of the configured heading (heading_3, fallback heading_2)."""
+    """Return the block ID of the configured heading.
+
+    Prefers heading_3 (current default — matches typical daily-note section
+    sizing). Also matches heading_2 for back-compat with daily notes written
+    by older versions of this script that used heading_2.
+    """
     for btype in ("heading_3", "heading_2"):
         for block in blocks:
             if block.get("type") != btype:
@@ -148,7 +153,13 @@ def append_blocks(parent_id: str, blocks: list):
 
 
 def insert_after_block(page_id: str, after_block_id: str, text: str):
-    """Insert a paragraph immediately after a specific block (newest-first order)."""
+    """Insert a paragraph immediately after a specific block.
+
+    Notion's ``after`` query parameter places the new child between existing
+    children rather than appending at the end, which is what gives us
+    newest-first ordering for free — every new transcript pushes the prior
+    ones down without rewriting the whole section.
+    """
     resp = httpx.patch(
         f"https://api.notion.com/v1/blocks/{page_id}/children",
         headers=notion_headers(),
@@ -186,6 +197,13 @@ def create_fallback_note(date_str: str, time_display: str, transcript: str):
 
 
 def transcribe(audio_path: Path) -> str:
+    """Run mlx-whisper on ``audio_path`` and return the transcript text.
+
+    mlx-whisper has no stdout-only mode — it writes the transcript to a
+    sidecar file in ``--output-dir`` named after the input file's stem
+    (e.g. ``07-06-01.m4a`` → ``07-06-01.txt``). We point it at a temp
+    directory and read the resulting .txt back.
+    """
     mlx_whisper_bin = shutil.which("mlx_whisper")
     if not mlx_whisper_bin:
         raise RuntimeError(
@@ -241,6 +259,9 @@ def main():
 
     entry = f"{time_display}: {transcript}"
 
+    # Both the lookup AND the mutation must be inside the lock — otherwise a
+    # second invocation could query the page before the first appended its
+    # heading and would create a duplicate one.
     with notion_lock():
         page_id = find_daily_note(date_str)
 
