@@ -44,33 +44,28 @@ Apple Watch (Just Press Record)
 git clone https://github.com/johnvoorhees/watch-to-notion.git
 cd watch-to-notion
 
-# Install fswatch (file system watcher)
-brew install fswatch
+# Install fswatch (file system watcher) and a non-system Python
+brew install fswatch python
 
-# Install Python (if you don't already have a non-system Python)
-brew install python
-
-# Install Python dependencies
-pip3 install mlx-whisper httpx python-dotenv
+# Create a virtual environment inside the repo and install Python deps into it
+python3 -m venv .venv
+.venv/bin/pip install mlx-whisper httpx python-dotenv
 
 # Create your config file
 cp .env.example .env
 ```
 
-> **Note on Python:** macOS ships a system Python at `/usr/bin/python3`, but
-> it's marked as externally managed (PEP 668), so `pip install` against it
-> will refuse to write packages. Installing Python via Homebrew (the command
-> above) gives you a `pip3` that works normally and a `python3` that the
-> launchd plist's default `PATH` will pick up first.
+> **Why a virtualenv?** Both Apple's system Python (`/usr/bin/python3`) and
+> Homebrew's Python are marked as externally managed (PEP 668), so a bare
+> `pip install` against either will refuse to write packages. A venv
+> inside the repo is the simplest way to install the deps cleanly, and
+> `jpr-transcribe.sh` automatically detects `.venv/bin/python3` if it
+> exists. The `.venv/` directory is git-ignored.
 >
-> If you prefer a virtual environment, create one (`python3 -m venv .venv`),
-> activate it, then `pip install ...`. You'll then need to point the launchd
-> plist at the venv's `python3` — see the troubleshooting section.
->
-> Verify everything is reachable from the same `python3` the watcher will use:
+> Verify the venv has what it needs:
 >
 > ```bash
-> python3 -c "import httpx, dotenv; print('OK')"
+> .venv/bin/python3 -c "import httpx, dotenv; print('OK')"
 > ```
 
 ## Configuration
@@ -175,20 +170,17 @@ This usually means your integration doesn't have access to the database. Open th
 
 ### `ModuleNotFoundError: No module named 'httpx'` (or `'dotenv'`)
 
-The `python3` your watcher is running isn't the same one you `pip install`-ed
-into. Two common cases:
+The `python3` your watcher is running doesn't have the deps installed.
+The recommended fix is to follow the install steps above and create a
+virtualenv at `.venv/` inside the repo — `jpr-transcribe.sh` will auto-detect
+and use it.
 
-- **You used a virtual environment.** Edit `com.watch-to-notion.plist` so the
-  watcher invokes the venv's interpreter explicitly. Replace the script path
-  in `ProgramArguments` with a small wrapper, or change `jpr-transcribe.sh` to
-  call `/path/to/.venv/bin/python3 "$SCRIPT_DIR/jpr-to-notion.py" "$FILE"`.
-- **You used `pyenv`.** Add `~/.pyenv/shims` to the front of the `PATH` value
-  in the plist's `EnvironmentVariables` dict.
+If you already have a venv elsewhere or want to use a different interpreter,
+edit `jpr-transcribe.sh` and set `PYTHON_BIN` directly:
 
-To check which `python3` the script actually uses, run
-`head -1 jpr-to-notion.py` (its shebang is `#!/usr/bin/env python3`) and then
-`/usr/bin/env python3 -c "import sys; print(sys.executable)"` from within
-the launchd `PATH` — that's the interpreter that needs the deps.
+```bash
+PYTHON_BIN="/path/to/your/python3"
+```
 
 ### mlx-whisper model download
 

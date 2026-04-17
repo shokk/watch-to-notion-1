@@ -34,11 +34,15 @@ if ls -lO "$FILE" 2>/dev/null | grep -q dataless; then
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] iCloud download complete." >> "$LOG"
 fi
 
-# Invoke the Python script directly (via its `#!/usr/bin/env python3` shebang)
-# so it picks up whichever python3 is first on PATH — the same one `pip install`
-# targeted. Routing through a hard-coded /usr/bin/python3 would use Apple's
-# system Python, which doesn't have httpx/python-dotenv installed.
-"$SCRIPT_DIR/jpr-to-notion.py" "$FILE" >> "$LOG" 2>&1
+# Prefer a virtualenv co-located with the scripts (.venv/bin/python3) so
+# pip-installed deps (httpx, python-dotenv, mlx-whisper) are guaranteed to
+# be importable. Fall back to whichever python3 is first on PATH — useful
+# if the user installed deps globally or via another mechanism. We never
+# call /usr/bin/python3 directly because Apple's system Python is marked
+# externally-managed (PEP 668) and won't have user-installed packages.
+PYTHON_BIN="$SCRIPT_DIR/.venv/bin/python3"
+[ -x "$PYTHON_BIN" ] || PYTHON_BIN="$(command -v python3)"
+"$PYTHON_BIN" "$SCRIPT_DIR/jpr-to-notion.py" "$FILE" >> "$LOG" 2>&1
 
 STATUS=$?
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] Done (exit $STATUS): $FILE" >> "$LOG"
