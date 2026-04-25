@@ -3,3 +3,4 @@ logs/
 .jpr-processed
 __pycache__/
 .venv/
+.claude/

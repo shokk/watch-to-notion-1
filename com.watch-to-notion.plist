@@ -8,7 +8,7 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <!-- EDIT: Replace YOUR_USERNAME with your macOS username -->
+	<!-- EDIT: Replace YOUR_USERNAME with your macOS username -->
         <string>/Users/YOUR_USERNAME/Code/watch-to-notion/jpr-watcher.sh</string>
     </array>
 
@@ -25,11 +25,11 @@
     <true/>
 
     <key>StandardOutPath</key>
-    <!-- EDIT: Replace YOUR_USERNAME with your macOS username -->
+    <!-- EDIT: Replace YOUR_USERNAME/Code with your macOS username -->
     <string>/Users/YOUR_USERNAME/Code/watch-to-notion/logs/watcher.log</string>
 
     <key>StandardErrorPath</key>
-    <!-- EDIT: Replace YOUR_USERNAME with your macOS username -->
+    <!-- EDIT: Replace YOUR_USERNAME/Code with your macOS username -->
     <string>/Users/YOUR_USERNAME/Code/watch-to-notion/logs/watcher.log</string>
 </dict>
 </plist>

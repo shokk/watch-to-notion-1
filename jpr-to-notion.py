@@ -204,7 +204,8 @@ def transcribe(audio_path: Path) -> str:
     (e.g. ``07-06-01.m4a`` → ``07-06-01.txt``). We point it at a temp
     directory and read the resulting .txt back.
     """
-    mlx_whisper_bin = shutil.which("mlx_whisper")
+    _venv_mlx = Path(sys.executable).parent / "mlx_whisper"
+    mlx_whisper_bin = str(_venv_mlx) if _venv_mlx.is_file() else shutil.which("mlx_whisper")
     if not mlx_whisper_bin:
         raise RuntimeError(
             "mlx_whisper not found on PATH. Install with: pip install mlx-whisper"

@@ -1,8 +1,26 @@
 #!/bin/bash
 # jpr-watcher.sh — Watch Just Press Record iCloud folder for new .m4a files
 # Managed by launchd via com.watch-to-notion.plist
+#
+# Usage: jpr-watcher.sh [-d notion|obsidian] [-p <transcriptions-subdir>]
+#   -d  Destination backend to pass to jpr-transcribe.sh (default: notion)
+#       Omit to use jpr-transcribe.sh's own default.
+#   -p  Transcriptions subdir relative to the vault root, passed through to
+#       jpr-to-obsidian.py. Omit to use that script's built-in default.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+DESTINATION_ARG=()
+PATH_ARG=()
+while getopts ":d:p:" opt; do
+    case "$opt" in
+        d) DESTINATION_ARG=(-d "$OPTARG") ;;
+        p) PATH_ARG=(-p "$OPTARG") ;;
+        :) echo "Option -$OPTARG requires an argument." >&2; exit 1 ;;
+        \?) echo "Unknown option: -$OPTARG" >&2; exit 1 ;;
+    esac
+done
+shift $((OPTIND - 1))
 JPR_DIR="$HOME/Library/Mobile Documents/iCloud~com~openplanetsoftware~just-press-record/Documents"
 PROCESSED_FILE="$HOME/.jpr-processed"
 LOG_DIR="$SCRIPT_DIR/logs"
@@ -42,5 +60,5 @@ fi
         continue
     fi
     echo "$FILE" >> "$PROCESSED_FILE"
-    nohup "$SCRIPT_DIR/jpr-transcribe.sh" "$FILE" >> "$LOG_DIR/jpr-transcribe.log" 2>&1 &
+    "$SCRIPT_DIR/jpr-transcribe.sh" "${DESTINATION_ARG[@]}" "${PATH_ARG[@]}" "$FILE" >> "$LOG_DIR/jpr-transcribe.log" 2>&1 &
 done
