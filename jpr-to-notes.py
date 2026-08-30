@@ -15,6 +15,16 @@ Configuration: reads from .env in the same directory as this script.
                       is currently open in Obsidian
   both backends    — optional: WHISPER_MODEL
                       (default: "mlx-community/whisper-large-v3-turbo")
+                      optional smart formatting (raw transcript passed through
+                      a local Ollama LLM to remove filler words, resolve
+                      spoken self-corrections, and lightly format the text):
+                        SMART_FORMAT=1 to enable (default: off — raw transcript)
+                        OLLAMA_MODEL (default: "gemma4:latest")
+                        OLLAMA_URL (default: "http://localhost:11434")
+                        CUSTOM_VOCABULARY — comma-separated terms/names/jargon
+                          the model should recognize and correct toward
+                      On any Ollama error, falls back to the raw transcript
+                      rather than losing the note.
 """
 
 import argparse
@@ -38,6 +48,12 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 load_dotenv(SCRIPT_DIR / ".env")
 
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")
+
+# Smart-formatting config (optional; off by default)
+SMART_FORMAT = os.getenv("SMART_FORMAT", "") == "1"
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "gemma4:latest")
+OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
+CUSTOM_VOCABULARY = os.getenv("CUSTOM_VOCABULARY", "")
 
 # Notion-only config — only required when the notion destination is used, so
 # these are read lazily inside notion_headers()/etc. rather than at import
@@ -101,6 +117,70 @@ def parse_time(filename_stem: str) -> str:
     ampm = "AM" if hour < 12 else "PM"
     display_hour = hour % 12 or 12
     return f"{display_hour}:{minute} {ampm}"
+
+
+# ── Shared: smart formatting (optional) ───────────────────────────────────────
+
+
+def clean_and_format_transcript(raw_text: str) -> str:
+    """Pass a raw Whisper transcript through a local Ollama model for cleanup.
+
+    Scoped deliberately narrow: filler-word removal, resolving spoken
+    self-corrections ("let's meet Tuesday, no, Wednesday" -> "let's meet
+    Wednesday"), light punctuation/paragraph formatting, and correcting
+    recognized custom-vocabulary terms. This does NOT attempt to improve
+    transcription accuracy itself (that's mlx-whisper's job) and is designed
+    for single-speaker dictation up to a few minutes long — sent to the
+    model in one shot, no chunking (a few minutes of speech is well within
+    a local LLM's context window; this is not the long-recording/diarization
+    problem PlaudPoller solves).
+
+    Falls back to the raw transcript unchanged on any Ollama error (model
+    not pulled, daemon not running, request timeout, etc.) so a formatting
+    hiccup never costs the underlying note.
+    """
+    if not raw_text.strip():
+        return raw_text
+
+    vocab_line = (
+        f"Recognize and correctly spell these custom terms if they appear "
+        f"(the raw transcript may have them misheard/misspelled): "
+        f"{CUSTOM_VOCABULARY}\n"
+        if CUSTOM_VOCABULARY else ""
+    )
+    system_prompt = (
+        "You are a transcript cleanup assistant for short personal voice memos. "
+        "Given a raw speech-to-text transcript:\n"
+        "1. Remove filler words (um, uh, ah, like, you know).\n"
+        "2. Resolve spoken self-corrections — e.g. 'let's meet Tuesday, no, "
+        "Wednesday' becomes 'let's meet Wednesday'. Keep only the corrected "
+        "version, drop the false start.\n"
+        "3. Add natural punctuation and paragraph breaks; do not add headers "
+        "or bullet points unless the speaker is clearly dictating a list.\n"
+        f"{vocab_line}"
+        "4. Do not summarize, shorten, or add any content that wasn't said. "
+        "Output ONLY the cleaned transcript text, nothing else — no preamble, "
+        "no explanation, no markdown code fences."
+    )
+
+    try:
+        resp = httpx.post(
+            f"{OLLAMA_URL}/api/generate",
+            json={
+                "model": OLLAMA_MODEL,
+                "system": system_prompt,
+                "prompt": raw_text,
+                "stream": False,
+                "options": {"temperature": 0.2},
+            },
+            timeout=60,
+        )
+        resp.raise_for_status()
+        cleaned = resp.json().get("response", "").strip()
+        return cleaned or raw_text
+    except (httpx.HTTPError, json.JSONDecodeError, KeyError) as e:
+        print(f"Smart-format skipped, using raw transcript (Ollama error: {e})", file=sys.stderr)
+        return raw_text
 
 
 # ── Notion backend ─────────────────────────────────────────────────────────────
@@ -387,6 +467,10 @@ def main():
     print(f"Transcribing {audio_path.name}...")
     transcript = transcribe(audio_path)
     print(f"Transcript: {transcript[:80]}{'...' if len(transcript) > 80 else ''}")
+
+    if SMART_FORMAT:
+        print(f"Smart formatting via Ollama ({OLLAMA_MODEL})...")
+        transcript = clean_and_format_transcript(transcript)
 
     if args.destination == "notion":
         write_to_notion(date_str, time_display, transcript)

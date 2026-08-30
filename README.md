@@ -148,6 +148,19 @@ No `.env` config is required beyond the shared `WHISPER_MODEL` setting — the s
 
 Optionally choose a transcriptions subfolder relative to your vault root with the `-p` flag (passed through `jpr-watcher.sh` → `jpr-transcribe.sh` → `jpr-to-notes.py`); omit it to append directly at the vault root.
 
+### Smart formatting (optional)
+
+By default the raw mlx-whisper transcript is saved as-is. Setting `SMART_FORMAT=1` in `.env` routes it through a local [Ollama](https://ollama.com) model first, which:
+
+- removes filler words ("um", "uh", "like", "you know")
+- resolves spoken self-corrections ("let's meet Tuesday, no, Wednesday" → "let's meet Wednesday")
+- adds natural punctuation and paragraph breaks
+- corrects recognized terms from an optional `CUSTOM_VOCABULARY` list against jargon/names it may have misheard
+
+This is scoped to short, single-speaker dictation (a full recording is sent to the model in one shot — no chunking, since a few minutes of speech is well within a local LLM's context window). It does not attempt to improve transcription accuracy itself — that's mlx-whisper's job — and on any Ollama error it falls back to the raw transcript rather than losing the note.
+
+Requires Ollama installed and running with the configured model pulled (default `gemma4:latest`; `ollama pull gemma4`). See `.env.example` for `OLLAMA_MODEL`/`OLLAMA_URL`/`CUSTOM_VOCABULARY` settings.
+
 ## Running it
 
 ### Manual test
