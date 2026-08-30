@@ -4,7 +4,7 @@
 #
 # Usage: jpr-transcribe.sh [-d notion|obsidian] [-p <transcriptions-subdir>] <path-to-m4a>
 #   -d  Destination backend (default: notion)
-#   -p  Transcriptions subdir relative to vault root (passed through to jpr-to-obsidian.py)
+#   -p  Obsidian only: transcriptions subdir relative to vault root (passed through to jpr-to-notes.py)
 
 set -uo pipefail
 
@@ -72,12 +72,9 @@ fi
 # externally-managed (PEP 668) and won't have user-installed packages.
 PYTHON_BIN="$SCRIPT_DIR/.venv/bin/python3"
 [ -x "$PYTHON_BIN" ] || PYTHON_BIN="$(command -v python3)"
-# -p is an obsidian-only option (vault subdir); don't forward it to other backends.
-if [[ "$DESTINATION" == "obsidian" ]]; then
-    "$PYTHON_BIN" "$SCRIPT_DIR/jpr-to-$DESTINATION.py" "${PATH_ARG[@]}" "$FILE" >> "$LOG" 2>&1
-else
-    "$PYTHON_BIN" "$SCRIPT_DIR/jpr-to-$DESTINATION.py" "$FILE" >> "$LOG" 2>&1
-fi
+# -p is an obsidian-only option (vault subdir); jpr-to-notes.py itself ignores
+# it for the notion destination, but we still only forward it when set.
+"$PYTHON_BIN" "$SCRIPT_DIR/jpr-to-notes.py" -d "$DESTINATION" "${PATH_ARG[@]}" "$FILE" >> "$LOG" 2>&1
 
 STATUS=$?
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] Done (exit $STATUS): $FILE" >> "$LOG"
